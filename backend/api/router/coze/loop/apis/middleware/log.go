@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -37,6 +38,20 @@ func AccessLogMW() app.HandlerFunc {
 
 		ep := &errPacket{}
 		_ = json.Unmarshal(ctx.GetResponse().Body(), ep)
+
+		switch strings.TrimSuffix(string(ctx.Request.URI().Path()), "/") {
+		case "/api/foundation/v1/users/register", "/api/foundation/v1/users/login_by_password", "/api/foundation/v1/users/reset_password":
+			// Do not log the body, query string or session token for credential traffic.
+			switch {
+			case status >= http.StatusInternalServerError || ep.Code != 0:
+				logs.CtxError(c, "%s | code=%d", baseLog, ep.Code)
+			case status >= http.StatusBadRequest:
+				logs.CtxWarn(c, "%s", baseLog)
+			default:
+				logs.CtxDebug(c, "%s", baseLog)
+			}
+			return
+		}
 
 		switch {
 		case status >= http.StatusInternalServerError || ep.Code != 0:

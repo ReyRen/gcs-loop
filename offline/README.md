@@ -13,6 +13,7 @@ offline/
 ├── gcs-loop-data.tar.gz               # 要求携带数据时存在
 ├── manifest.txt
 ├── manage.sh
+├── init_account.js                    # 首次安装账号初始化工具
 ├── site.env.example
 ├── PROMPT.md
 └── README.md
@@ -22,7 +23,7 @@ offline/
 
 镜像和数据是两套独立内容：`docker load` 只加载镜像，不会恢复 named volume。执行 `install --restore-data` 时，脚本会按 Compose 使用的固定卷名创建空卷，再把 `gcs-loop-data.tar.gz` 中备份的实际文件恢复到对应卷中。
 
-`runtime/` 来自当前 Git 提交，排除 `.git` 和嵌套的 `offline/`，包含运行所需的源码、Compose、配置和初始化脚本。现场的 `manage.sh` 只使用同目录下的 `runtime/`、镜像归档和数据归档，不依赖原服务器上的任何其他文件。
+`runtime/` 来自当前 Git 提交，排除 `.git` 和嵌套的 `offline/`，包含运行所需的源码、Compose、配置和初始化脚本。现场的 `manage.sh` 使用同目录下的 `runtime/`、归档和账号初始化工具，不依赖原服务器上的任何其他文件。
 
 Docker 负责选择 named volume 的实际存储位置。脚本不会读取、复制或写死 `/var/lib/docker`，所以 Docker 的 `data-root` 位于系统盘、`/data` 或其他挂载磁盘都可以。所有文件路径都根据 `manage.sh` 自身位置计算，整个 `offline` 放到任意绝对路径均可。
 
@@ -73,7 +74,7 @@ vi site.env
 
 公共环境文件包含整套内部服务一致使用的数据库和对象存储凭据。恢复源服务器数据时不要只改单侧密码；如现场必须更换，应同时修改存储服务账号与应用连接配置。
 
-## 现场恢复和启动
+## 现场首次部署
 
 `offline` 可以放在任何目录，例如：
 
@@ -81,10 +82,14 @@ vi site.env
 cd /data/apps/gcs-loop-offline
 cp site.env.example site.env
 vi site.env
-./manage.sh install --restore-data
+./manage.sh install --init-account
 ```
 
-安装过程先用 `docker load` 加载镜像，再创建 Compose 使用的 named volume，并从 `gcs-loop-data.tar.gz` 恢复卷内数据，最后执行 `docker compose up --pull never`。它不会构建或联网拉取。数据恢复只允许写入空的 named volume，避免覆盖现场已有数据。
+首次部署不需要旧数据包。脚本加载离线镜像、启动并验证服务后，会在终端提示输入此站点的 Loop 邮箱和密码。注册成功会同时建立个人工作空间。主平台集成入口需要使用现场约定的 Loop 账号；这一步不会修改主平台的登录配置。
+
+如果已运行带认证日志脱敏的新版后端，执行 `./manage.sh init-account` 即可，不必重启或导入数据。已经存在的账号会保留原密码和工作空间。如果现场采用非交互安装，可以先执行 `./manage.sh install`，再由现场人员在终端执行 `init-account`。没有通用默认账号，密码不要填写到 `site.env`、命令参数或交付包中。
+
+如果交付明确要求恢复已有数据，使用 `./manage.sh install --restore-data`。它从 `gcs-loop-data.tar.gz` 恢复空的 named volume，并保留其中的账号；不会再创建账号。两种安装方式都使用 `docker compose up --pull never`，不会构建或联网拉取镜像。
 
 安装结束时会验证：
 
@@ -92,6 +97,7 @@ vi site.env
 - 10 个常驻容器全部健康。
 - 4 个初始化容器退出码为 0。
 - Nginx 到后端 API 的网关链路正常。
+- 空库安装还应验证现场账号可以从主平台入口进入提示词工厂，并看到个人工作空间。
 
 ## 运维命令
 

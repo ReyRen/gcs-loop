@@ -217,6 +217,39 @@ verify_services() {
   die "services did not become healthy within 15 minutes"
 }
 
+check_account_setup() {
+  [ -t 0 ] && [ -t 1 ] || die "init-account requires an interactive terminal; do not pass a password as an argument"
+  [ -r "$SCRIPT_DIR/init_account.js" ] || die "missing init_account.js; copy the complete offline directory"
+}
+
+init_account() {
+  check_account_setup
+  prepare_deployment
+  app_id=$(compose --profile '*' ps --quiet --status running app)
+  js_id=$(compose --profile '*' ps --quiet --status running gcs-loop-js-faas)
+  [ -n "$app_id" ] && [ -n "$js_id" ] || die "start this site's services before initializing its account"
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$app_id")" = "healthy" ] || die "wait for the app to become healthy before initializing its account"
+  js_image=$(docker inspect -f '{{.Image}}' "$js_id")
+
+  # Reuse the bundled Deno image in a disposable container. Only its network
+  # is shared with the app, so the request can stay on the app's loopback.
+  docker run --rm --interactive --tty --pull never --network "container:$app_id" \
+    --entrypoint /bin/bash "$js_image" -c '
+      set +x
+      set -eu
+      IFS= read -r -p "Loop account email: " email
+      IFS= read -rs -p "Password: " password
+      printf "\n" >&2
+      IFS= read -rs -p "Confirm password: " confirmation
+      printf "\n" >&2
+      if [ -z "$email" ] || [ -z "$password" ] || [ "$password" != "$confirmation" ]; then
+        echo "Email and password are required, and the passwords must match." >&2
+        exit 1
+      fi
+      printf "%s\n%s\n" "$email" "$password" | deno eval "$1"
+    ' init-account "$(cat "$SCRIPT_DIR/init_account.js")"
+}
+
 run_data_container() {
   mode=$1
   command=$2
@@ -398,14 +431,23 @@ build_bundle() {
 }
 
 install_bundle() {
-  restore=${1:-}
-  [ -z "$restore" ] || [ "$restore" = "--restore-data" ] || die "usage: $0 install [--restore-data]"
+  [ "$#" -le 1 ] || die "usage: $0 install [--init-account|--restore-data]"
+  install_mode=${1:-}
+  case "$install_mode" in
+    ""|--restore-data) ;;
+    --init-account) check_account_setup ;;
+    *) die "usage: $0 install [--init-account|--restore-data]" ;;
+  esac
   load_images
-  if [ "$restore" = "--restore-data" ]; then
+  if [ "$install_mode" = "--restore-data" ]; then
     restore_data
   fi
   start_services
   verify_services
+  case "$install_mode" in
+    --init-account) init_account ;;
+    "") echo "A fresh database has no default login. Run '$0 init-account' to initialize a site account." ;;
+  esac
 }
 
 usage() {
@@ -413,7 +455,9 @@ usage() {
 Usage: $0 COMMAND [OPTIONS]
 
 Site commands:
-  install [--restore-data]  Load images, optionally restore bundled source data, start and verify
+  install [--init-account|--restore-data]
+                            Load images, start and verify, with optional account setup or data restore
+  init-account              Create a site login and its personal workspace; existing accounts stay unchanged
   load-images               Load all packaged images without starting services
   restore-data              Restore data only; requires empty named volumes
   start                     Start without building or pulling
@@ -432,7 +476,11 @@ EOF
 command=${1:-help}
 shift || true
 case "$command" in
-  install) install_bundle "${1:-}" ;;
+  install) install_bundle "$@" ;;
+  init-account)
+    [ "$#" -eq 0 ] || die "usage: $0 init-account"
+    init_account
+    ;;
   load-images) load_images ;;
   restore-data) restore_data ;;
   start) start_services ;;

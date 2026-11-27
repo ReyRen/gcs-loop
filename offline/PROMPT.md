@@ -20,7 +20,7 @@
 2. 本次离线打包不重新编译代码。若镜像或程序尚未完成对应架构适配，明确指出缺失项并停止打包，不要临时用其他架构镜像替代。
 3. 最终交付物是项目根目录下完整、自包含的 `offline/` 目录，现场只带走这个目录。将干净、与镜像版本一致的完整 GCS Loop 运行文件放入 `offline/runtime/`，排除 `.git`、日志、缓存、临时文件、中间产物、旧备份和嵌套的 `offline/`。
 4. 将当前 Compose 实际需要的全部运行镜像通过一次 `docker save` 导出为一个 gzip 压缩文件，放在项目的 `offline/` 目录。不要把镜像提交到 Git，也不要要求现场联网构建或拉取。
-5. 如果要求携带全部数据，在一致性停机窗口内备份 Compose 使用的全部 named volume，包括 Redis、MySQL、ClickHouse、MinIO、RocketMQ、Nginx 资源及两个 FaaS 工作卷；完成后恢复源服务器服务并验证健康。如果不要求数据，只制作可初始化空白环境的包。
+5. 如果要求携带全部数据，在一致性停机窗口内备份 Compose 使用的全部 named volume，包括 Redis、MySQL、ClickHouse、MinIO、RocketMQ、Nginx 资源及两个 FaaS 工作卷；完成后恢复源服务器服务并验证健康。如果不要求数据，只制作空库安装包，并保留 `manage.sh` 和 `init_account.js`，由现场使用 `install --init-account` 初始化账号和个人工作空间。不要把源站账号、密码或业务数据放进空库包。
 6. 不复制 `/var/lib/docker`，不假设 Docker `data-root` 位于任何固定目录。现场数据必须由 Docker named volume 管理，备份和恢复通过 Docker volume 挂载完成。
 7. `offline` 复制到任意绝对路径都必须能启动。现场脚本只能根据自身目录使用 `offline/runtime/`，不能回头依赖源服务器外层源码，也不能写死 `/gcs-loop`、`/root`、`/opt` 或其他源服务器路径。
 8. 提供 `offline/site.env.example`，以制作服务器当前已经验证的公开访问 URL 和端口作为例子，并说明现场地址不同时需要修改。`offline/runtime/` 中的模型配置默认完整沿用制作服务器的已验证配置；只有现场无法访问相同 Endpoint，或模型名称、API Key 不同时才由现场修改。不要在 README、清单或命令输出中展示凭据明文。

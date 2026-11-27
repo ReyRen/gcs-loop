@@ -5,7 +5,9 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/coze-dev/coze-loop/backend/pkg/lang/ptr"
+	"github.com/coze-dev/coze-loop/backend/pkg/logs"
 )
 
 func TestAccessLogMW(t *testing.T) {
@@ -66,4 +69,52 @@ func TestAccessLogMW(t *testing.T) {
 			})
 		})
 	}
+}
+
+type credentialAccessRecorder struct {
+	logs.Logger
+	entries []string
+}
+
+func (l *credentialAccessRecorder) CtxError(_ context.Context, format string, args ...interface{}) {
+	l.entries = append(l.entries, fmt.Sprintf(format, args...))
+}
+
+func (l *credentialAccessRecorder) CtxWarn(ctx context.Context, format string, args ...interface{}) {
+	l.CtxError(ctx, format, args...)
+}
+
+func (l *credentialAccessRecorder) CtxDebug(ctx context.Context, format string, args ...interface{}) {
+	l.CtxError(ctx, format, args...)
+}
+
+func TestCredentialAccessLogsKeepStatusOnly(t *testing.T) {
+	original := logs.DefaultLogger()
+	recorder := &credentialAccessRecorder{Logger: original}
+	logs.SetLogger(recorder)
+	t.Cleanup(func() { logs.SetLogger(original) })
+
+	for _, tt := range []struct {
+		path string
+		body string
+	}{
+		{"register", `{"code":602002002,"msg":"fixture-response"}`},
+		{"login_by_password", `{"token":"fixture-response"}`},
+		{"reset_password", `{"code":0}`},
+	} {
+		ctx := &app.RequestContext{}
+		ctx.Request.SetRequestURI("/api/foundation/v1/users/" + tt.path + "?value=fixture-query")
+		ctx.Request.Header.SetMethod(consts.MethodPost)
+		ctx.Request.SetBodyString(`{"password":"fixture-password"}`)
+		ctx.Response.SetStatusCode(http.StatusOK)
+		ctx.Response.SetBodyString(tt.body)
+		AccessLogMW()(context.Background(), ctx)
+	}
+
+	output := strings.Join(recorder.entries, "\n")
+	assert.Contains(t, output, "code=602002002")
+	assert.Contains(t, output, "/api/foundation/v1/users/login_by_password")
+	assert.NotContains(t, output, "fixture-query")
+	assert.NotContains(t, output, "fixture-password")
+	assert.NotContains(t, output, "fixture-response")
 }

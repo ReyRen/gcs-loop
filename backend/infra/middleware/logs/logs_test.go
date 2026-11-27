@@ -6,6 +6,8 @@ package logs
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/cloudwego/kitex/pkg/kerrors"
@@ -168,4 +170,49 @@ func TestLogTrafficMW(t *testing.T) {
 			}
 		})
 	}
+}
+
+type credentialLogRecorder struct {
+	logs.Logger
+	entries []string
+}
+
+func (l *credentialLogRecorder) GetLevel() logs.LogLevel { return logs.DebugLevel }
+
+func (l *credentialLogRecorder) CtxError(_ context.Context, format string, args ...interface{}) {
+	l.entries = append(l.entries, fmt.Sprintf(format, args...))
+}
+
+func (l *credentialLogRecorder) CtxWarn(ctx context.Context, format string, args ...interface{}) {
+	l.CtxError(ctx, format, args...)
+}
+
+func (l *credentialLogRecorder) CtxDebug(ctx context.Context, format string, args ...interface{}) {
+	l.CtxError(ctx, format, args...)
+}
+
+func TestCredentialTrafficDoesNotLogSecrets(t *testing.T) {
+	original := logs.DefaultLogger()
+	recorder := &credentialLogRecorder{Logger: original}
+	logs.SetLogger(recorder)
+	t.Cleanup(func() { logs.SetLogger(original) })
+
+	for _, tt := range []struct {
+		method string
+		err    error
+	}{
+		{method: "Register", err: kerrors.NewBizStatusError(602002002, "fixture-password")},
+		{method: "LoginByPassword"},
+		{method: "ResetPassword", err: errors.New("fixture-password")},
+	} {
+		ri := rpcinfo.NewRPCInfo(nil, rpcinfo.NewEndpointInfo("UserService", tt.method, nil, nil), rpcinfo.NewInvocation("", tt.method), nil, nil)
+		ctx := rpcinfo.NewCtxWithRPCInfo(context.Background(), ri)
+		mw := LogTrafficMW(func(context.Context, any, any) error { return tt.err })
+		assert.Equal(t, tt.err, mw(ctx, map[string]string{"password": "fixture-password"}, map[string]string{"token": "fixture-token"}))
+	}
+
+	output := strings.Join(recorder.entries, "\n")
+	assert.Contains(t, output, "biz_code=602002002")
+	assert.NotContains(t, output, "fixture-password")
+	assert.NotContains(t, output, "fixture-token")
 }

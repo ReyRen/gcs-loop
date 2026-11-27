@@ -53,6 +53,22 @@ func LogTrafficMW(next endpoint.Endpoint) endpoint.Endpoint {
 			errors.As(err, &bizErr)
 		}
 
+		// These requests contain passwords, and their responses may contain
+		// session tokens. Keep only the operation and error code in traffic logs.
+		switch to {
+		case "Register", "LoginByPassword", "ResetPassword":
+			if bizErr != nil {
+				log := logs.CtxWarn
+				if bizErr.BizExtra()[extraKeyAffectStability] == "1" {
+					log = logs.CtxError
+				}
+				log(ctx, "RPC %s failed, biz_code=%d", to, bizErr.BizStatusCode())
+			} else if err != nil {
+				logs.CtxError(ctx, "RPC %s failed, error_type=%T", to, err)
+			}
+			return err
+		}
+
 		switch {
 		case err != nil && bizErr == nil:
 			logs.CtxError(ctx, "RPC %s failed, req=%s, err=%v", to, json.Jsonify(req), err)
