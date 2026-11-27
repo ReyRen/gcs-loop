@@ -239,6 +239,8 @@ evaluator_prompt_suffix:
 evaluator_prompt_mapping:
   # DeepSeek scoring uses its supported tool-calling output, not reasoning text.
   "1": function_call
+  # Qwen3.5 vLLM scoring was verified with the eval tool's reason/score fields.
+  "122": function_call
 
 evaluator_template_conf:
   prompt:

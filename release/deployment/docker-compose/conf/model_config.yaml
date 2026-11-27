@@ -1,4 +1,4 @@
-# Locally served models verified through the OpenAI-compatible Ollama endpoint.
+# Locally served models verified through OpenAI-compatible Ollama/vLLM endpoints.
 # Keep model IDs stable for the primary language model and the retained VL model.
 models:
 - id: 1
@@ -53,6 +53,69 @@ models:
         min: "1"
         max: "16384"
         default_value: "2048"
+      - name: "top_p"
+        label: "top_p"
+        desc: "Controls nucleus sampling."
+        type: "float"
+        min: "0.001"
+        max: "1.0"
+        default_value: "0.9"
+
+- id: 122
+  name: "Qwen3.5-122B-A10B-GPTQ-Int4"
+  desc: "Local 122B language model served by vLLM. Requires a User message; text-only deployment."
+  ability:
+    # Reserve 16K output tokens within the verified 262K serving context.
+    max_context_tokens: 262144
+    max_input_tokens: 245760
+    max_output_tokens: 16384
+    function_call: true
+    json_mode: true
+    multi_modal: false
+    thinking: true
+  frame: "eino"
+  protocol: "openai"
+  protocol_config:
+    base_url: "http://172.18.127.67:18091/v1"
+    api_key: "EMPTY"
+    model: "Qwen3.5-122B-A10B-GPTQ-Int4"
+    timeout_ms: 300000
+    protocol_config_openai:
+      # vLLM only: keep thinking unchanged for ordinary Prompt and optimizer calls.
+      disable_thinking_for_scoring: true
+  scenario_configs:
+    default:
+      scenario: "default"
+      quota: { qpm: 0, tpm: 0 }
+      unavailable: false
+    prompt_debug:
+      scenario: "prompt_debug"
+      quota: { qpm: 0, tpm: 0 }
+      unavailable: false
+    eval_target:
+      scenario: "eval_target"
+      quota: { qpm: 0, tpm: 0 }
+      unavailable: false
+    evaluator:
+      scenario: "evaluator"
+      quota: { qpm: 0, tpm: 0 }
+      unavailable: false
+  param_config:
+    param_schemas:
+      - name: "temperature"
+        label: "temperature"
+        desc: "Controls generation randomness."
+        type: "float"
+        min: "0"
+        max: "1.0"
+        default_value: "0.3"
+      - name: "max_tokens"
+        label: "max_tokens"
+        desc: "Maximum output tokens, including reasoning tokens."
+        type: "int"
+        min: "1"
+        max: "16384"
+        default_value: "4096"
       - name: "top_p"
         label: "top_p"
         desc: "Controls nucleus sampling."
