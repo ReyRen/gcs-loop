@@ -65,6 +65,9 @@ Router 发生变化却没有同步文档时，GitHub Actions 会使检查失败�
 
 ## 前端联调注意事项
 
+评测实验的“已完成（部分失败）”展示、统计字段和失败重试调用方式，见
+[评测实验状态展示与重试对接说明](./evaluation-experiment-status-frontend-integration.md)。
+
 - 同源部署时，浏览器会自动携带登录后的 `session_key` Cookie。
 - 前后端分域时，需要双方正确配置 CORS 和凭证 Cookie；Swagger UI 已将请求的
   `credentials` 设置为 `include`。

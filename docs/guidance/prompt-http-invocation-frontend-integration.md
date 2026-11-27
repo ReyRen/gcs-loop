@@ -1,15 +1,16 @@
 # Prompt 已发布版本 HTTP 调用：前端接入指南
 
-本文定义 GCS Loop 中“版本记录 -> Prompt 调用”的前后端契约。每个已发布版本都由后端返回与该版本变量定义完全对应的 HTTP 请求体和 `curl` 示例；用户复制示例、填写变量并使用 Personal Access Token（PAT）即可调用，不需要安装或接入 SDK。
+本文定义 GCS Loop 中“版本记录 -> Prompt 调用”的前后端契约。每个已发布版本都由后端返回与该版本变量定义对应的基础 HTTP 请求体和 `curl` 示例；调用方填写变量，并按业务需要通过 `messages` 补充用户提问，使用 Personal Access Token（PAT）调用，不需要安装或接入 SDK。
 
 本能力只面向**已提交版本**。草稿仍用于编辑和调试，不会生成可供外部程序长期依赖的调用示例。
 
 ## 1. 接入结论
 
-前端只需要完成两件事：
+前端负责以下三件事：
 
 1. 用户在版本记录中打开某个版本时，使用当前登录会话获取该版本的调用信息。
 2. 展示后端返回的参数说明、请求体、普通 `curl` 和流式 `curl`，并提供复制能力。
+3. 在同一弹窗增加“在线测试”，用户填写 PAT、变量及必要的用户提问后，直接调用已有公共执行接口。具体交互与请求示例见第 12 节；无需新增后端测试接口。
 
 前端不要自行解析 Prompt 内容来猜测变量，也不要自行拼接 `curl`。后端返回的数据以指定提交版本为准，能避免页面逻辑与真实执行协议不一致。
 
@@ -18,9 +19,9 @@
 | 用途 | 路径 | 鉴权 | 谁调用 |
 | --- | --- | --- | --- |
 | 获取版本专属调用信息 | `/api/prompt/v1/**` | 登录会话 Cookie | GCS Loop 前端 |
-| 实际执行 Prompt | `/v1/loop/prompts/**` | `Authorization: Bearer <PAT>` | 用户自己的服务、脚本或命令行 |
+| 实际执行 Prompt | `/v1/loop/prompts/**` | `Authorization: Bearer <PAT>` | 用户程序，或调用弹窗中的在线测试 |
 
-浏览器前端只负责展示示例，不应把 PAT 保存到页面状态、浏览器存储或前端日志中。
+展示示例时不需要真实 PAT。在线测试中的 PAT 仅在当前弹窗内临时使用，关闭弹窗或切换工作空间时清空，不写浏览器存储、全局 Store、埋点或日志。
 
 ## 2. 获取指定版本的调用信息
 
@@ -222,6 +223,8 @@ Content-Type: application/json
 
 实际请求使用 `invoke_info.request_body` 的结构：
 
+`variable_vals` 用于替换模板变量，`messages` 用于补充本次用户提问或对话消息，两者不能互相替代。若已提交模板只有 System，且没有通过 Placeholder 提供 User 消息，当前本地对话模型要求调用方补充 User。具体对接见第 12.5 节；不能仅因为基础示例未包含 `messages` 就认为该版本不需要用户问题。
+
 ```json
 {
   "workspace_id": "7670078211023175681",
@@ -400,3 +403,214 @@ sequenceDiagram
 - [ ] 不同版本的变量定义变化后，重新打开时参数、请求体和两个 `curl` 都随版本变化，旧版本内容不被混入。
 - [ ] 无权限、版本不存在或工作空间不匹配时，不继续展示缓存中的敏感调用内容。
 - [ ] 页面、埋点和错误日志不记录 PAT、完整变量值或完整请求体。
+
+## 12. 在线调用测试
+
+### 12.1 功能范围与界面
+
+在现有“版本记录 → 选择已提交版本 → 调用”弹窗中增加“在线测试”页签。第一版使用非流式请求即可，不增加测试专用接口、不创建临时 Prompt，也不修改草稿或提交新版本。流式测试可以沿用第 5 节协议作为后续增强。
+
+测试验证的是指定已提交版本的真实 HTTP 调用链路，包括 PAT 鉴权、版本解析、变量传递和模型执行。不能改调 `debug` 或 `debug_streaming` 代替，否则无法验证 cURL 所使用的公共接口和 PAT。
+
+界面保留当前版本的 Prompt Key、版本号和 Base URL。在“在线测试”中展示：
+
+- PAT 密码输入框，只接受完整密钥，不使用列表中的 `***` 掩码，也不自动创建密钥。
+- 该版本的变量表单，以 `parameters` 和 `request_body` 初始化；示例值需要用户替换。
+- 独立的“用户提问”文本框，放在变量表单之后、“发送测试”之前；与 `knowledge` 等变量分开。仅有 System 且没有其他 User 消息时必填，已有 User 消息时可留空。具体判断与请求体见第 12.5 节。
+- “发送测试”按钮；发送中禁用重复点击，并显示已等待时间，可提供“停止等待”。
+- 返回结果区：调用成功或失败、HTTP 状态、业务 `code/msg`、实际版本、模型回答、Token、耗时、`trace_id` 和原始响应 JSON。
+
+无变量版本显示“该版本无需填写变量”，仍允许测试，但不意味着可以省略必要的用户提问。Placeholder、多模态和结构化变量的输入与序列化规则复用第 3 节，不需要重新解析 Prompt 文本。模型返回工具调用时，展示工具名称和参数；公共执行是单步调用，页面不能把“没有纯文本回答”一律视为失败，也不会自动执行用户的外部工具。
+
+实际版本与界面选择的版本不一致时应明确提示异常。`finish_reason = length` 表示请求返回但输出被截断，显示警告而不是“已完整输出”。
+
+### 12.2 请求地址与鉴权
+
+先按第 2 节以登录态取得 `invoke_info`。发送测试时，使用完整 PAT 作为 `Authorization: Bearer <PAT>`，请求体来自该版本的 `request_body`，替换 `variable_vals`，并将用户填写的提问放入 `messages`；工作空间、Prompt Key 和版本号保持固定。第一版不提供模型覆盖参数，以便验证该版本已保存的模型配置。
+
+当前前端通过 `API_SCHEMA_BASE_URL = /promptApi` 访问后端，开发代理和 `frontend/micro-app-prompt-conf.d/main-server-prompt.inc` 均会移除此路径前缀。因此浏览器测试可以发送：
+
+```http
+POST /promptApi/v1/loop/prompts/execute
+Authorization: Bearer <完整 PAT>
+Content-Type: application/json
+```
+
+代理需原样转发 `Authorization` 和请求体，且允许 `/v1/**`，不能只代理 `/api/**`。其他部署使用其现有的同源 API 代理前缀。
+
+不要在 HTTPS 页面直接请求当前 HTTP Base URL `http://172.18.36.230:8082`，避免被浏览器的混合内容策略拦截。`invoke_info.base_url` 继续用于展示和外部 cURL；浏览器在线测试走同源代理。经代理测试成功只证明该代理到后端的调用链路可用，不代表外部用户的机器也一定能访问 Base URL；外部地址的可达性需在调用方环境用 cURL 验证。
+
+### 12.3 非流式测试示例
+
+下面代码供前端对接使用，不代表仓库中已经增加在线测试组件。`variableVals` 应来自第 3 节规定的变量表单；普通变量的 `value` 仍是字符串，不能把整数、对象等直接改变为另一套请求协议。
+
+```ts
+async function testPublishedPrompt({
+  invokeInfo,
+  variableVals,
+  userQuery = '',
+  userQueryRequired = false,
+  pat,
+  signal,
+}: {
+  invokeInfo: { request_body: string; execute_endpoint: string };
+  variableVals: unknown[];
+  userQuery?: string;
+  userQueryRequired?: boolean; // 前端状态，不是新增的后端请求字段。
+  pat: string;
+  signal: AbortSignal;
+}) {
+  const token = pat.trim();
+  if (!token || token.includes('*')) throw new Error('请输入完整 PAT');
+  const question = userQuery.trim();
+  if (userQueryRequired && !question) throw new Error('当前版本需要填写用户提问');
+
+  // 每次新建请求体，不污染后端返回的版本快照和复制示例。
+  const body = JSON.parse(invokeInfo.request_body);
+  body.variable_vals = variableVals;
+  if (question) {
+    body.messages = [
+      ...(body.messages ?? []),
+      { role: 'user', content: question, skip_render: true },
+    ];
+  }
+  const prefix = (process.env.API_SCHEMA_BASE_URL || '').replace(/\/$/, '');
+  const started = performance.now();
+  const response = await fetch(`${prefix}${invokeInfo.execute_endpoint}`, {
+    method: 'POST',
+    credentials: 'omit', // 公共接口测试只使用输入的 PAT，不依赖登录 Cookie。
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Agw-Js-Conv': 'str',
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  const raw = await response.text();
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    throw new Error(`HTTP ${response.status}：未返回 JSON，请检查代理路由`);
+  }
+  const callOK = response.ok && payload.code === 0;
+  const versionOK = !callOK || (
+    payload.data?.prompt_key === body.prompt_identifier.prompt_key &&
+    payload.data?.resolved_version === body.prompt_identifier.version
+  );
+  return {
+    ok: callOK && versionOK,
+    versionOK,
+    truncated: callOK && payload.data?.finish_reason === 'length',
+    httpStatus: response.status,
+    elapsedMs: Math.round(performance.now() - started),
+    payload, // 保留业务错误和服务端返回的 Trace 等信息。
+  };
+}
+```
+
+调用方负责在 `try/finally` 中恢复按钮状态，并展示网络错误、非零业务码或版本不匹配。仅 HTTP 200 不算调用成功。不要把 `payload`、`body` 或 PAT 写入控制台和错误上报平台；原始响应作为当前弹窗内的可复制文本展示。
+
+客户端计时 `elapsedMs` 包含网络、代理、排队和模型执行时间，不是纯模型推理耗时。Token 与版本信息取后端响应，不由浏览器估算。用户点击“停止等待”、关闭弹窗或切换版本时使用 `AbortController` 取消前端等待，丢弃旧请求回调，避免结果串到新版本。停止等待不保证服务端或模型已经终止，也不保证不会产生 Token 和调用统计。
+
+### 12.4 Trace 统计与验收
+
+在线测试是真实执行，会消耗模型资源，并按现有规则进入 Trace 和调用统计，不需要 SDK 或新增上报接口。点击发送前应显示这一提示。测试本身不修改 Prompt，但可能产生 Trace、调用日志和统计记录；网络超时后不自动重发。
+
+当前相关组件为 `frontend/packages/loop-components/prompt-components-v2/src/components/version-list/index.tsx` 中的 `InvokeModal`；前端同事在这里增加页签和上述输入、结果区即可。后端接口、Swagger 字段和鉴权规则无需变更。
+
+验收要求：
+
+1. 使用有效且有权限的完整 PAT，填写普通问答测试变量后能够得到模型结果，返回的版本与所选已提交版本一致。
+2. 页面虽然已登录，但不填 PAT 或使用无效、过期、已撤销密钥时仍然失败，不因登录态绕过 PAT 鉴权；`***` 掩码不能发送测试。
+3. 修改草稿后测试旧提交版本，实际调用仍使用该旧版本；测试不保存草稿、不提交版本。
+4. 无变量、普通变量、结构化变量、Placeholder 和所选模型支持的多模态变量按既有协议传递，不丢失或错用变量类型。
+5. 响应错误、输出截断、版本不匹配、网络失败均有明确展示；重复点击不会额外并发发送，网络错误不自动重试。
+6. 成功调用可用 `trace_id` 定位服务端 Trace，并在异步写入完成后看到对应版本的调用统计；测试请求本身也计入统计。
+7. 关闭弹窗清空 PAT，切换版本清空旧结果；不在浏览器存储、全局 Store、埋点或日志中保留密钥。
+8. 只有 System 的版本填写知识和用户问题后，请求包含 `variable_vals` 与 `messages`，能够进入正常模型执行；不填问题时在发送前提示，不反复请求模型。
+9. 模板已包含完整 User 消息时，提问框留空不会额外发送相同 User；通过 Placeholder 提供的 User 消息也不重复复制。
+
+### 12.5 用户提问对接方案
+
+#### 问题与改动范围
+
+`No user query found in messages` 表示模型收到的消息没有 User，不表示 PAT 无效。`knowledge` 的值只会替换已提交模板里的知识变量，不会自动转成 User 消息。
+
+公共执行接口已支持 `messages`，本次在线测试可以由前端补齐，不需要新增后端接口、修改已提交 Prompt、切换模型或重新发布版本。当前后端 `invoke_info.request_body` 只生成版本标识和变量示例，没有提供独立的“是否需要 User”标记，因此不能只凭 `parameters` 判断测试输入是否完整。
+
+本节只补齐文本单轮提问；已有多模态与 Placeholder 变量继续使用第 3 节协议，不另做聊天历史编辑器或前端模板渲染器。
+
+#### 界面字段
+
+| 输入项 | 用户填写内容 | 后端对应位置 |
+| --- | --- | --- |
+| PAT | GCS Loop 创建出的完整密钥 | `Authorization: Bearer <PAT>` |
+| `knowledge` 等变量 | 已提交模板需要的知识、业务参数等 | `variable_vals` |
+| 用户提问 | 本次希望模型回答的问题 | `messages` 中追加的 `role: "user"` 消息 |
+
+“用户提问”框在变量表单下方，提示文字为“例如：标准服务保修期多久？”。提示文字使用 placeholder，不作为真实 value 发送。模型请求中不得自动使用“请填写变量 knowledge”“请填写用户提问”等示例文案。
+
+#### 读取同一提交版本的消息结构
+
+打开弹窗时，如果页面尚未缓存该提交版本的完整配置，可与 `invoke_info` 并行调用已有接口，仍使用登录 Cookie：
+
+```http
+GET /api/prompt/v1/prompts/{prompt_id}?workspace_id={workspace_id}&with_commit=true&commit_version={version}&with_draft=false
+```
+
+读取响应的 `prompt.prompt_commit.detail.prompt_template.messages`。数据必须属于当前选择的提交版本，不读取 `prompt_draft` 或编辑器中尚未提交的内容。浏览器使用现有 `/promptApi` 代理前缀；读取失败时提示重试，不使用旧版本缓存继续测试。
+
+按消息结构控制提示和必填状态：
+
+| 当前版本及运行时变量 | 用户提问框行为 |
+| --- | --- |
+| 只有 System，没有 User，也没有通过 Placeholder 传入 User | 标记必填；为空或仅空白时阻止发送，提示“当前版本需要填写用户提问” |
+| 模板已有 User 消息，且其变量已按要求填写 | 选填；提示“模板已包含 User 消息，填写后会追加一条新提问”；留空时不额外追加 |
+| Placeholder 变量已提供有效 User 消息 | 选填；不把该变量的历史消息再次复制到顶层 `messages` |
+| Placeholder 尚未填写或无法确认最终是否含 User | 提示检查 Placeholder 或补充用户提问，不把未知状态直接判为“无需 User” |
+
+前端只读取结构化 `role` 和已填写的 Placeholder 消息，不通过搜索 Prompt 文本中的“用户”“问题”等词判断，也不在前端重做模板渲染。空 User 文本、空内容片段不能当作有效的 User 输入。
+
+#### 发送完整请求
+
+非流式测试继续使用 `POST /v1/loop/prompts/execute`，浏览器通过同源 `/promptApi/v1/loop/prompts/execute` 发送。以知识问答版本为例，请求体如下；其他版本从各自 `invoke_info.request_body` 读取标识和变量，不写死本例 ID：
+
+```json
+{
+  "workspace_id": "7670078211023175681",
+  "prompt_identifier": {
+    "prompt_key": "tscyhybxzyzdys",
+    "version": "0.0.4"
+  },
+  "variable_vals": [
+    {
+      "key": "knowledge",
+      "value": "标准服务保修期为12个月。"
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "标准服务保修期多久？",
+      "skip_render": true
+    }
+  ]
+}
+```
+
+后端负责组合已提交模板与本次调用消息，并渲染模板变量。前端不要把完整 System/User 模板再复制进 `messages`，否则会重复；也不要将知识内容自动复制为提问。`skip_render: true` 表示新输入按原文传递，不把提问里的 `{{...}}` 误当作模板变量。
+
+发送代码使用第 12.3 节新增的 `userQuery` 和 `userQueryRequired` 参数。每次新建请求体，提问框清空后下一次请求不应残留上一次的 User。流式调用沿用相同请求体，只更换到 `execute_streaming`，不改变 User 消息协议。
+
+#### 请求预览与错误展示
+
+在线测试可增加“本次请求 JSON”预览及复制，内容与真正发送的 body 一致，包含用户实际填写的 `messages`，不包含 PAT。
+
+后端现有 `curl`、`streaming_curl` 仍是基础示例。若示例没有 `messages`，对这种仅有 System 的版本，外部调用也必须使用上述完整 body 替换 cURL 的 `--data-binary` 内容，不能只替换 PAT 和知识变量。前端不要用字符串替换去修改后端命令；统一自动生成含 User 的 cURL 示例属于后端示例生成逻辑的后续完善，不是本次已经具备的响应字段。
+
+HTTP 200 但 `code !== 0` 仍显示失败。`601505009` 的通用含义是“调用模型失败”，不能统一提示“PAT 错误”或断言都是缺少 User；它也可能由模型服务的其他错误导致。已知缺少提问的场景在发送前提示，其余模型错误保留业务码、消息和当前请求预览供排查，不自动重试。
+
+本次前端最小修改范围为已有 `InvokeModal` 中的用户提问输入、提交版本消息结构读取、`messages` 组装与本次请求预览。不新增 PAT 管理接口，不调用 `debug_streaming`，不修改草稿或已提交版本。
