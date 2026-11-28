@@ -255,7 +255,7 @@ services:
     profiles: [ "rmq" ]
     container_name: "gcs-loop-rmq-broker"
     image: "${GCS_LOOP_ROCKETMQ_IMAGE}"
-    restart: no
+    restart: always
     networks:
       - gcs-loop-network
     volumes:
