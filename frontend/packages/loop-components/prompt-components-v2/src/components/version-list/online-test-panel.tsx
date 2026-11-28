@@ -627,7 +627,7 @@ export function OnlineTestPanel({
           {I18n.t('prompt_online_test_pat')}
         </div>
         <Input
-          password
+          type="password"
           value={pat}
           placeholder={I18n.t('prompt_online_test_pat_placeholder')}
           onChange={setPat}
@@ -670,7 +670,7 @@ export function OnlineTestPanel({
                   <TextArea
                     value={values[key] ?? ''}
                     placeholder={param.example || ''}
-                    autoSize={{ minRows: 1, maxRows: 4 }}
+                    autosize={{ minRows: 1, maxRows: 4 }}
                     onChange={v => setValues(prev => ({ ...prev, [key]: v }))}
                   />
                 </div>
@@ -694,7 +694,7 @@ export function OnlineTestPanel({
         <TextArea
           value={userQuery}
           placeholder={I18n.t('prompt_online_test_user_query_placeholder')}
-          autoSize={{ minRows: 2, maxRows: 4 }}
+          autosize={{ minRows: 2, maxRows: 4 }}
           onChange={setUserQuery}
         />
         {renderUserQueryHint()}

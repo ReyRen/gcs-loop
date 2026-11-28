@@ -31,7 +31,7 @@ export function isPartialFailedExperiment(experiment?: Experiment): boolean {
   if (!isOfflineFailed || !stats) {
     return false;
   }
-  const statCount = (value?: string) => Number(value ?? 0);
+  const statCount = (value?: string | number) => Number(value ?? 0);
   const success = statCount(stats.success_turn_cnt);
   const failed = statCount(stats.fail_turn_cnt);
   const total = statCount(experiment.total_item_count);
