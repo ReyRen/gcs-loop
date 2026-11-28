@@ -56,7 +56,10 @@ if (isWujieEnv()) {
   onWujieUnmount(() => {
     unmount();
   });
+} else if (process.env.NODE_ENV === 'production') {
+  // 生产环境禁止脱离主应用独立打开子应用或独立登录，统一回到主平台宿主入口
+  window.location.replace('/promptRepo');
 } else {
-  // 独立运行时直接渲染（非 wujie 环境：开发调试或独立部署）
+  // 本地开发调试模式允许独立运行
   render();
 }

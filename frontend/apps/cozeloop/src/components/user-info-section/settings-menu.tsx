@@ -7,6 +7,8 @@ import { PERSONAL_ENTERPRISE_ID } from '@cozeloop/account';
 import { IconCozExit, IconCozSetting } from '@coze-arch/coze-design/icons';
 import { Divider } from '@coze-arch/coze-design';
 
+import { isWujieEnv } from '@/wujie-env';
+
 import { UserInfo } from './user-info';
 
 interface Props {
@@ -15,6 +17,7 @@ interface Props {
 
 export function SettingsMenu({ onAction }: Props) {
   const enterpriseID = PERSONAL_ENTERPRISE_ID;
+  const inWujie = isWujieEnv();
 
   const menus = [
     {
@@ -25,13 +28,18 @@ export function SettingsMenu({ onAction }: Props) {
       },
       disabled: false,
     },
-    {
-      icon: <IconCozExit />,
-      text: I18n.t('logout'),
-      onClick: () => {
-        onAction?.('logout');
-      },
-    },
+    ...(inWujie
+      ? []
+      : [
+          {
+            icon: <IconCozExit />,
+            text: I18n.t('logout'),
+            onClick: () => {
+              onAction?.('logout');
+            },
+            disabled: false,
+          },
+        ]),
   ];
 
   const { openSelf } = useOpenWindow();
