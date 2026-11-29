@@ -1,0 +1,10 @@
+# Local site overrides and generated offline bundle artifacts stay out of Git.
+site.env
+manifest.txt
+images/
+data/
+frontend/
+runtime/
+.upgrade-backups/
+*.tar
+*.tar.gz

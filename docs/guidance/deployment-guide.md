@@ -36,7 +36,7 @@ release/deployment/docker-compose/
 
 ### AMD64/ARM64 离线部署
 
-无互联网现场使用仓库根目录的 `offline/manage.sh`。脚本根据源服务器的 `x86_64/amd64` 或 `aarch64/arm64` 架构选择对应配置；发布包内含一个包含全部运行镜像的压缩归档，可选包含源服务器的持久化数据快照。脚本只通过 Docker API 操作 named volume，不依赖 `/var/lib/docker` 或其他固定 Docker `data-root`。制作、现场配置、恢复和验收步骤见 [`../../offline/README.md`](../../offline/README.md)。
+无互联网现场使用仓库根目录的 `gcs-loop-offline/manage.sh`。脚本根据源服务器的 `x86_64/amd64` 或 `aarch64/arm64` 架构选择对应配置；发布包内含全量与增量运行镜像压缩归档及预构建微应用前端，可选包含源服务器的持久化数据快照，并支持全新部署、增量更新和 `systemd` 服务接管。脚本只通过 Docker API 操作 named volume，不依赖 `/var/lib/docker` 或其他固定 Docker `data-root`。制作、现场配置、升级和验收步骤见 [`../../gcs-loop-offline/README.md`](../../gcs-loop-offline/README.md)。
 
 ### 访问地址
 
